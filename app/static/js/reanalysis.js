@@ -75,7 +75,7 @@ function setIndex(idx) {
         tourismControls.style.display = 'flex';
         modeButtons.style.display = 'none';
         recommendationsPanel.style.display = 'none';
-        mapTitle.innerHTML = 'Туристические объекты Иркутской области';
+        mapTitle.innerHTML = '🗺️ Туристические объекты Иркутской области';
         selectedDistrict = null;
         updateTourismMap();
     } else if (idx === 'recommend') {
@@ -83,14 +83,14 @@ function setIndex(idx) {
         tourismControls.style.display = 'none';
         modeButtons.style.display = 'none';
         recommendationsPanel.style.display = 'block';
-        mapTitle.innerHTML = 'Рекомендации: лучшие районы для отдыха';
+        mapTitle.innerHTML = '🏆 Рекомендации: лучшие районы для отдыха';
         updateRecommendations();
     } else {
         climateControls.style.display = 'flex';
         tourismControls.style.display = 'none';
         modeButtons.style.display = 'flex';
         recommendationsPanel.style.display = 'none';
-        mapTitle.innerHTML = 'Карта климатического индекса';
+        mapTitle.innerHTML = '🗺️ Карта климатического индекса';
         updateMap();
     }
 }

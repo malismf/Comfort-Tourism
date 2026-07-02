@@ -179,7 +179,6 @@ function drawChart(data, linearId) {
 
   try {
     Plotly.newPlot(linearId, traces, layout, {
-      displayModeBar: false,
       responsive: true,
     });
   } catch (e) {
@@ -190,7 +189,7 @@ function drawChart(data, linearId) {
 function promptLinear(linearId) {
   const el = document.getElementById(linearId);
   if (el && !el.classList.contains('js-plotly-plot')) {
-    el.innerHTML = '<div class="placeholder">Выберите муниципальное образование на карте</div>';
+    el.innerHTML = '<div class="placeholder">Выберите муниципальное образование на карте, чтобы увидеть график</div>';
   }
 }
 

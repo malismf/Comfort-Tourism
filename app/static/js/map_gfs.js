@@ -72,7 +72,7 @@ export const MapModule = {
     };
 
     try {
-      Plotly.react(containerId, [trace], layout, { displayModeBar: false });
+      Plotly.react(containerId, [trace], layout);
       this.initResizeObserver(containerId);
 
       el.on('plotly_click', function(clickData) {
