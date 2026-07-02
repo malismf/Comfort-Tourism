@@ -33,31 +33,45 @@ export async function selectMo(moName, linearId = 'linear-gfs') {
     el.innerHTML = '<div class="placeholder">Загрузка…</div>';
   }
 
-  let res;
   try {
-    res = await fetch(`/api/gfs/series?mo=${encodeURIComponent(moName)}`).then(r => r.json());
+    const [resSeries, resNorm] = await Promise.all([
+      fetch(`/api/gfs/series?mo=${encodeURIComponent(moName)}`).then(r => r.json()),
+      fetch(`/api/era5/tci/norm?mo=${encodeURIComponent(moName)}`)
+        .then(r => r.json())
+        .catch(e => {
+            console.warn('Не удалось загрузить норму TCI:', e);
+            return { norm: {} };
+        })
+    ]);
+
+    if (resSeries.error) return showErrorLinear('Ошибка данных: ' + resSeries.error, linearId);
+    if (!Array.isArray(resSeries.series) || !resSeries.series.length) {
+      return showErrorLinear(`Нет данных по дням для «${moName}»`, linearId);
+    }
+
+    const combinedData = {
+      name: resSeries.name || moName,
+      series: resSeries.series,
+      normDict: (resNorm && resNorm.norm) ? resNorm.norm : {}
+    };
+
+    seriesCache.set(moName, combinedData);
+    drawChart(combinedData, linearId);
+    addChartTitle(combinedData, linearId);
+
   } catch (e) {
-    return showErrorLinear('Сетевая ошибка: ' + e.message, linearId);
+    showErrorLinear('Сетевая ошибка: ' + e.message, linearId);
   }
-
-  if (res.error) return showErrorLinear('Ошибка данных: ' + res.error, linearId);
-  if (!Array.isArray(res.series) || !res.series.length) {
-    return showErrorLinear(`Нет данных по дням для «${moName}»`, linearId);
-  }
-
-  seriesCache.set(moName, res);
-  drawChart(res, linearId);
-  addChartTitle(res, linearId);
 }
 
-function addChartTitle(mo, linearId) {
+function addChartTitle(data, linearId) {
   const container = document.getElementById(linearId);
   const titleEl = container.parentElement.querySelector('.linear-title');
-  if (titleEl) titleEl.innerHTML = `<span class="mo-name">${mo.name}</span>`;
+  if (titleEl) titleEl.innerHTML = `<span class="mo-name">${data.name}</span>`;
 }
 
-function drawChart(mo, linearId) {
-  const series = (mo.series || []).slice().sort((a, b) => a.forecast_day - b.forecast_day);
+function drawChart(data, linearId) {
+  const series = (data.series || []).slice().sort((a, b) => a.forecast_day - b.forecast_day);
   if (!series.length) return showErrorLinear('Нет данных по дням для выбранного МО', linearId);
 
   const xLabels = series.map(s => {
@@ -65,7 +79,33 @@ function drawChart(mo, linearId) {
     return d ? `+${s.forecast_day} · ${d}` : `+${s.forecast_day}`;
   });
 
-  const traceTci = {
+  const yNormTci = series.map(s => {
+    if (!s.date_local) return null;
+    const parts = s.date_local.split('-'); 
+    if (parts.length < 2) return null;
+    const monthIndex = parseInt(parts[1], 10).toString();
+    
+    return data.normDict && data.normDict[monthIndex] !== undefined ? data.normDict[monthIndex] : null;
+  });
+
+  const traces = [];
+
+  // 1. Линия нормы TCI (ERA5)
+  if (yNormTci.some(v => v !== null)) {
+    traces.push({
+      type: 'scatter',
+      mode: 'lines',
+      name: 'Норма TCI (ERA5)',
+      x: xLabels,
+      y: yNormTci,
+      line: { color: 'rgba(22, 163, 74, 0.4)', width: 2, shape: 'hv', dash: 'dash' },
+      hoverinfo: 'y+name',
+      connectgaps: false,
+    });
+  }
+
+  // 2. Линия прогноза TCI
+  traces.push({
     type: 'scatter',
     mode: 'lines+markers',
     name: 'TCI',
@@ -74,9 +114,10 @@ function drawChart(mo, linearId) {
     line:   { color: COLOR_TCI, width: 3, shape: 'linear' },
     marker: { color: COLOR_TCI, size: 7 },
     connectgaps: true,
-  };
+  });
 
-  const traceHci = {
+  // 3. Линия прогноза HCI 
+  traces.push({
     type: 'scatter',
     mode: 'lines+markers',
     name: 'HCI',
@@ -85,7 +126,7 @@ function drawChart(mo, linearId) {
     line:   { color: COLOR_HCI, width: 3, shape: 'linear' },
     marker: { color: COLOR_HCI, size: 7 },
     connectgaps: true,
-  };
+  });
 
   // Пунктирные линии порогов 6-тиерной шкалы приложения (40/50/60/70/80)
   const thresholds = [40, 50, 60, 70, 80];
@@ -137,7 +178,7 @@ function drawChart(mo, linearId) {
   if (!el.classList.contains('js-plotly-plot')) el.innerHTML = '';
 
   try {
-    Plotly.newPlot(linearId, [traceTci, traceHci], layout, {
+    Plotly.newPlot(linearId, traces, layout, {
       displayModeBar: false,
       responsive: true,
     });
