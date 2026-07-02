@@ -54,7 +54,6 @@ def api_gfs_tci():
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
-                # Один запрос: последний run_id + join с mo_boundary + join с forecast_run
                 cur.execute("""
                     SELECT  t.mo_id,
                             m.name,
@@ -78,7 +77,6 @@ def api_gfs_tci():
                 "forecast_day": forecast_day, "data": []
             })
 
-        # Первый ряд содержит метаданные прогона (одинаковы для всех строк)
         run_id    = rows[0][4]
         run_date  = rows[0][5]
         cycle     = rows[0][6]
@@ -125,7 +123,6 @@ def api_gfs_hci():
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
-                # Один запрос: последний run_id + join с mo_boundary + join с forecast_run
                 cur.execute("""
                     SELECT  h.mo_id,
                             m.name,
@@ -149,7 +146,6 @@ def api_gfs_hci():
                 "forecast_day": forecast_day, "data": []
             })
 
-        # Первый ряд содержит метаданные прогона (одинаковы для всех строк)
         run_id    = rows[0][4]
         run_date  = rows[0][5]
         cycle     = rows[0][6]
@@ -219,10 +215,6 @@ def api_gfs_series():
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
-                # Якорь — последний run_id из tci_mo_daily (как и в /api/gfs/days).
-                # HCI подтягивается LEFT JOIN по (run_id, mo_id, forecast_day),
-                # чтобы строка сохранялась даже при отсутствии HCI на день.
-                # Субиндексы r и w есть в обеих таблицах — разводим по алиасам.
                 cur.execute("""
                     SELECT  t.mo_id,
                             m.name,
@@ -310,3 +302,63 @@ def api_gfs_series():
     except Exception as e:
         traceback.print_exc()
         return jsonify({"error": str(e), "series": []}), 500
+
+
+
+@gfs_bp.route("/api/era5/tci/norm")
+def api_era5_tci_norm():
+    """
+    Среднемноголетняя месячная норма TCI для ОДНОГО МО (ERA5, все годы в
+    era5_tci_monthly), взвешенная по площади через mo_grid_weight.
+ 
+    Параметр:
+        ?mo=<название МО>        (например: ?mo=Аларский)
+ 
+    Ответ:
+    {
+      "mo_id": 1,
+      "name": "Аларский",
+      "norm": {"1": 12.3, "2": 15.0, ..., "12": 8.4}   # номер месяца -> норма TCI
+    }
+    """
+    mo = request.args.get("mo", type=str)
+ 
+    empty = {"mo_id": None, "name": mo, "norm": {}}
+    if not mo:
+        return jsonify(empty)
+ 
+    sql = """
+        SELECT b.id                                  AS mo_id,
+               b.name                                AS name,
+               EXTRACT(MONTH FROM e.month)::int      AS mnum,
+               SUM(e.tci * g.weight) / SUM(g.weight) AS tci_norm
+        FROM   era5_tci_monthly e
+        JOIN   mo_grid_weight   g ON g.point_id = e.point_id
+        JOIN   mo_boundary      b ON b.id       = g.mo_id
+        WHERE  b.name = %(mo)s
+        GROUP  BY b.id, b.name, mnum
+        ORDER  BY mnum;
+    """
+ 
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, {"mo": mo})
+                rows = cur.fetchall()
+ 
+        if not rows:
+            return jsonify(empty)
+ 
+        mo_id = rows[0][0]
+        name = rows[0][1]
+        norm = {
+            str(int(r[2])): round(float(r[3]), 1)
+            for r in rows
+            if r[3] is not None
+        }
+ 
+        return jsonify({"mo_id": mo_id, "name": name, "norm": norm})
+ 
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"error": str(e), "norm": {}}), 500

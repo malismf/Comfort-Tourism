@@ -72,7 +72,6 @@ export const MapModule = {
     };
 
     try {
-      // Убрали responsive: true, чтобы Mapbox не зависал в скрытой вкладке (display: none)
       Plotly.react(containerId, [trace], layout, { displayModeBar: false });
       this.initResizeObserver(containerId);
 
@@ -105,7 +104,7 @@ export const MapModule = {
     const resize = () => {
       if (typeof Plotly === "undefined") return;
       if (!el.classList.contains("js-plotly-plot")) return;
-      // Если у блока нулевая ширина (он скрыт), ресайз вызовет ошибки Mapbox - игнорируем
+      
       if (!(el.offsetWidth || el.offsetHeight)) return;
       
       try { Plotly.Plots.resize(el); } catch (e) {}
@@ -113,11 +112,9 @@ export const MapModule = {
 
     const onResize = () => { 
       clearTimeout(resizeTimer); 
-      // Уменьшил таймаут до 100мс для более быстрого развертывания карты при переключении
       resizeTimer = setTimeout(resize, 100); 
     };
 
-    // Вешаем обсервер на родительский .module (чтобы ловить смену display: none на display: block)
     const box = el.closest(".module") || el.closest(".map-wrap") || el;
     if ("ResizeObserver" in window) {
       new ResizeObserver(onResize).observe(box);

@@ -6,8 +6,7 @@ const LINEAR_TARGETS = ['linear-gfs', 'linear-hci'];
 const COLOR_TCI = '#16a34a';   // зелёный — TCI
 const COLOR_HCI = '#2563eb';   // синий   — HCI
 
-// Кэш ответов /api/gfs/series по имени МО (эндпоинт теперь отдаёт один МО),
-// чтобы не запрашивать заново при повторном клике по тому же району.
+// Кэш ответов /api/gfs/series по имени МО
 const seriesCache = new Map();
 
 (function init() {
@@ -29,8 +28,6 @@ export async function selectMo(moName, linearId = 'linear-gfs') {
     return;
   }
 
-  // Заглушку-«Загрузка» показываем только до первой отрисовки графика;
-  // при повторных кликах оставляем прежний график, пока не придут данные
   const el = document.getElementById(linearId);
   if (el && !el.classList.contains('js-plotly-plot')) {
     el.innerHTML = '<div class="placeholder">Загрузка…</div>';
@@ -63,7 +60,6 @@ function drawChart(mo, linearId) {
   const series = (mo.series || []).slice().sort((a, b) => a.forecast_day - b.forecast_day);
   if (!series.length) return showErrorLinear('Нет данных по дням для выбранного МО', linearId);
 
-  // Категориальная ось X: «+0 · 26 июн» — день прогноза уникален → метки не схлопываются
   const xLabels = series.map(s => {
     const d = fmtShortLinear(s.date_local);
     return d ? `+${s.forecast_day} · ${d}` : `+${s.forecast_day}`;
@@ -137,8 +133,7 @@ function drawChart(mo, linearId) {
 
   const el = document.getElementById(linearId);
   if (!el) return;
-  // Очищаем заглушку перед первой инициализацией Plotly (newPlot, не react —
-  // контейнер может содержать HTML-заглушку)
+  // Очищаем заглушку перед первой инициализацией Plotly
   if (!el.classList.contains('js-plotly-plot')) el.innerHTML = '';
 
   try {
