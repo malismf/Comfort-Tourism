@@ -178,6 +178,63 @@
     background: #43a047;
 }
 
+.day-help {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    margin-left: 6px;
+    color: #999;
+    font-size: 12px;
+    line-height: 1;
+    vertical-align: middle;
+    outline: none;
+}
+
+.days .label {
+    display: flex;
+    align-items: center;
+}
+
+.day-help:hover,
+.day-help:focus {
+    border-color: #555;
+    color: #555;
+}
+
+.day-help-popup {
+    display: none;
+    position: absolute;
+    top: 130%;
+    left: 0;
+    z-index: 1000;
+    width: 260px;
+    padding: 10px 12px;
+    padding-left: 20px;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-family: Arial;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .12);
+    font-size: 13px;
+    line-height: 1.4;
+    color: #333;
+    text-align: left;
+    white-space: normal;
+    cursor: default;
+    text-transform: none;
+}
+
+
+.day-help:hover .day-help-popup,
+.day-help:focus .day-help-popup {
+    display: block;
+}
+
+
+
 /* ── Узкие экраны ── */
 @media (max-width: 600px) {
     .gfs header h1 { font-size: 1.6em; }

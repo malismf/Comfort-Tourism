@@ -10,7 +10,18 @@
 {% include 'map_gfs.html' %}
 
   <div class="days">
-    <div class="label">День прогноза</div>
+    <div class="label">
+      День прогноза
+      <div class="day-help" tabindex="0" aria-label="Пояснение">
+       <img src="{{ url_for('static', filename='imgs/day-help-icon.svg') }}" alt="Пояснение" width="18" height="18">
+        <div class="day-help-popup">
+          <ls>
+            <li>Качество прогноза существенно падает после 7–10 дней.</li>
+            <li>TCI/HCI на 1–3 дня вперёд надёжен, на 10–16 дней — ориентировочный.</li>
+          </ls>
+        </div>
+      </div>
+    </div>
     <div class="track" id="track"><span class="loading-text">Загрузка…</span></div>
   </div>
 
