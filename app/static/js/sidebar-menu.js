@@ -1,9 +1,10 @@
 let currentDataSource = 'forecast.html';
 
 const CONTAINERS = {
-    'forecast.html':     { panel: 'module-forecast',     button: 'src-gfs'},
+    'forecast.html':     { panel: 'module-forecast', button: 'src-gfs'},
     'forecast_hci.html': { panel: 'module-forecast-hci', button: 'src-hci' },
-    'reanalysis.html':   { panel: 'module-reanalysis',   button: 'src-era5' },
+    'forecast_utci.html': { panel: 'module-forecast-utci', button: 'src-utci' },
+    'reanalysis.html':   { panel: 'module-reanalysis', button: 'src-era5' },
 };
 
 function setDataSource(file) {

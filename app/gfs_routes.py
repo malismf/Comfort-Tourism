@@ -362,3 +362,169 @@ def api_era5_tci_norm():
     except Exception as e:
         traceback.print_exc()
         return jsonify({"error": str(e), "norm": {}}), 500
+
+
+@gfs_bp.route("/api/gfs/utci")
+def api_gfs_utci():
+    """
+    UTCI (суточный максимум, °C) по всем МО для последнего прогона и заданного дня.
+
+    Параметр:
+        ?forecast_day=0
+
+    Ответ:
+    {
+      "run_id": 8, "run_date": "2026-06-26", "cycle": 0, "forecast_day": 0,
+      "data": [{"mo_id": 1, "name": "Аларский", "utci": 24.3, "date_local": "2026-06-26"}, ...]
+    }
+    """
+    forecast_day = request.args.get("forecast_day", 0, type=int)
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT  u.mo_id,
+                            m.name,
+                            u.utci_max,
+                            u.date_local::text,
+                            u.run_id,
+                            fr.run_date::text,
+                            fr.cycle
+                    FROM    utci_mo_daily  u
+                    JOIN    mo_boundary    m  ON u.mo_id  = m.id
+                    JOIN    forecast_run   fr ON u.run_id = fr.id
+                    WHERE   u.run_id = (SELECT MAX(run_id) FROM utci_mo_daily)
+                      AND   u.forecast_day = %s
+                    ORDER   BY u.mo_id
+                """, (forecast_day,))
+                rows = cur.fetchall()
+
+        if not rows:
+            return jsonify({
+                "run_id": None, "run_date": None, "cycle": None,
+                "forecast_day": forecast_day, "data": []
+            })
+
+        run_id   = rows[0][4]
+        run_date = rows[0][5]
+        cycle    = rows[0][6]
+
+        data = [
+            {
+                "mo_id":      r[0],
+                "name":       r[1],
+                "utci":       round(float(r[2]), 1) if r[2] is not None else None,
+                "date_local": r[3],
+            }
+            for r in rows
+        ]
+
+        return jsonify({
+            "run_id":       run_id,
+            "run_date":     run_date,
+            "cycle":        cycle,
+            "forecast_day": forecast_day,
+            "data":         data,
+        })
+
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"error": str(e), "data": []}), 500
+
+
+@gfs_bp.route("/api/gfs/utci/series")
+def api_gfs_utci_series():
+    """
+    Ряд UTCI (суточный максимум, °C) со значениями Ta, MRT, RH, V в момент пика
+    для ОДНОГО МО за все дни прогноза. Для линейного графика и панели значений.
+
+    Параметр:
+        ?mo=<название МО>      (например: ?mo=Аларский)
+
+    Ответ:
+    {
+      "run_id": 8, "run_date": "2026-06-26", "cycle": 0,
+      "mo_id": 1, "name": "Аларский",
+      "days": [{"day": 0, "date": "2026-06-26"}, ...],
+      "series": [
+        {"forecast_day": 0, "date_local": "2026-06-26", "utci": 24.3,
+         "utci_parts": {"ta": 22.1, "mrt": 41.0, "rh": 55.0, "v": 2.1}},
+        ...
+      ]
+    }
+    """
+    mo = request.args.get("mo", type=str)
+
+    empty = {
+        "run_id": None, "run_date": None, "cycle": None,
+        "mo_id": None, "name": mo, "days": [], "series": []
+    }
+    if not mo:
+        return jsonify(empty)
+
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT  u.mo_id,
+                            m.name,
+                            u.forecast_day,
+                            u.date_local::text,
+                            u.utci_max,
+                            u.tdb_max,
+                            u.tr_max,
+                            u.rh_max,
+                            u.v_max,
+                            u.run_id,
+                            fr.run_date::text,
+                            fr.cycle
+                    FROM    utci_mo_daily  u
+                    JOIN    mo_boundary    m  ON u.mo_id  = m.id
+                    JOIN    forecast_run   fr ON u.run_id = fr.id
+                    WHERE   u.run_id = (SELECT MAX(run_id) FROM utci_mo_daily)
+                      AND   m.name = %s
+                    ORDER   BY u.forecast_day
+                """, (mo,))
+                rows = cur.fetchall()
+
+        if not rows:
+            return jsonify(empty)
+
+        def rnd(x):
+            return round(float(x), 1) if x is not None else None
+
+        mo_id    = rows[0][0]
+        name     = rows[0][1]
+        run_id   = rows[0][9]
+        run_date = rows[0][10]
+        cycle    = rows[0][11]
+
+        series = []
+        for r in rows:
+            series.append({
+                "forecast_day": r[2],
+                "date_local":   r[3],
+                "utci":         rnd(r[4]),
+                "utci_parts": {
+                    "ta":  rnd(r[5]),
+                    "mrt": rnd(r[6]),
+                    "rh":  rnd(r[7]),
+                    "v":   rnd(r[8]),
+                },
+            })
+
+        days = [{"day": s["forecast_day"], "date": s["date_local"]} for s in series]
+
+        return jsonify({
+            "run_id":   run_id,
+            "run_date": run_date,
+            "cycle":    cycle,
+            "mo_id":    mo_id,
+            "name":     name,
+            "days":     days,
+            "series":   series,
+        })
+
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"error": str(e), "series": []}), 500

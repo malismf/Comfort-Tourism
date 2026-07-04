@@ -1,12 +1,13 @@
 const RU_MONTHS_LINEAR = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 
-// Контейнеры графиков: своя страница — свой график (TCI / HCI)
-const LINEAR_TARGETS = ['linear-gfs', 'linear-hci'];
+// Контейнеры графиков: своя страница — свой контейнер (TCI / HCI / UTCI),
+const LINEAR_TARGETS = ['linear-gfs', 'linear-hci', 'linear-utci'];
 
-const COLOR_TCI = '#16a34a';   // зелёный — TCI
-const COLOR_HCI = '#2563eb';   // синий   — HCI
+const COLOR_TCI  = '#16a34a';   // зелёный — TCI
+const COLOR_HCI  = '#2563eb';   // синий — HCI
+const COLOR_UTCI = '#ea580c';   // оранжевый — UTCI
 
-// Кэш ответов /api/gfs/series по имени МО
+// Кэш ответов по имени МО
 const seriesCache = new Map();
 
 (function init() {
@@ -18,7 +19,7 @@ const seriesCache = new Map();
   LINEAR_TARGETS.forEach(id => promptLinear(id));
 })();
 
-// Вызывается из map_gfs.js по клику на МО: selectMo(name, 'linear-gfs' | 'linear-hci')
+// Вызывается из map_gfs.js по клику на МО: selectMo(name, 'linear-gfs' | 'linear-hci' | 'linear-utci')
 export async function selectMo(moName, linearId = 'linear-gfs') {
   // Из кэша — мгновенно
   if (seriesCache.has(moName)) {
@@ -34,8 +35,14 @@ export async function selectMo(moName, linearId = 'linear-gfs') {
   }
 
   try {
-    const [resSeries, resNorm] = await Promise.all([
+    const [resSeries, resUtci, resNorm] = await Promise.all([
       fetch(`/api/gfs/series?mo=${encodeURIComponent(moName)}`).then(r => r.json()),
+      fetch(`/api/gfs/utci/series?mo=${encodeURIComponent(moName)}`)
+        .then(r => r.json())
+        .catch(e => {
+            console.warn('Не удалось загрузить ряд UTCI:', e);
+            return { series: [] };
+        }),
       fetch(`/api/era5/tci/norm?mo=${encodeURIComponent(moName)}`)
         .then(r => r.json())
         .catch(e => {
@@ -49,9 +56,23 @@ export async function selectMo(moName, linearId = 'linear-gfs') {
       return showErrorLinear(`Нет данных по дням для «${moName}»`, linearId);
     }
 
+    // UTCI по номеру дня прогноза
+    const utciByDay = new Map();
+    if (Array.isArray(resUtci.series)) {
+      resUtci.series.forEach(u => utciByDay.set(u.forecast_day, u.utci));
+    }
+
+    const mergedSeries = resSeries.series.map(s => ({
+      forecast_day: s.forecast_day,
+      date_local:   s.date_local,
+      tci:          s.tci,
+      hci:          s.hci,
+      utci:         utciByDay.has(s.forecast_day) ? utciByDay.get(s.forecast_day) : null,
+    }));
+
     const combinedData = {
       name: resSeries.name || moName,
-      series: resSeries.series,
+      series: mergedSeries,
       normDict: (resNorm && resNorm.norm) ? resNorm.norm : {}
     };
 
@@ -81,16 +102,17 @@ function drawChart(data, linearId) {
 
   const yNormTci = series.map(s => {
     if (!s.date_local) return null;
-    const parts = s.date_local.split('-'); 
+    const parts = s.date_local.split('-');
     if (parts.length < 2) return null;
     const monthIndex = parseInt(parts[1], 10).toString();
-    
     return data.normDict && data.normDict[monthIndex] !== undefined ? data.normDict[monthIndex] : null;
   });
 
+  const hasUtci = series.some(s => s.utci !== null && s.utci !== undefined);
+
   const traces = [];
 
-  // 1. Линия нормы TCI (ERA5)
+  // 1. Линия нормы TCI (ERA5) — левая ось
   if (yNormTci.some(v => v !== null)) {
     traces.push({
       type: 'scatter',
@@ -104,7 +126,7 @@ function drawChart(data, linearId) {
     });
   }
 
-  // 2. Линия прогноза TCI
+  // 2. Линия прогноза TCI — левая ось
   traces.push({
     type: 'scatter',
     mode: 'lines+markers',
@@ -116,7 +138,7 @@ function drawChart(data, linearId) {
     connectgaps: true,
   });
 
-  // 3. Линия прогноза HCI 
+  // 3. Линия прогноза HCI — левая ось
   traces.push({
     type: 'scatter',
     mode: 'lines+markers',
@@ -128,7 +150,37 @@ function drawChart(data, linearId) {
     connectgaps: true,
   });
 
-  // Пунктирные линии порогов 6-тиерной шкалы приложения (40/50/60/70/80)
+  // 4. Линия прогноза UTCI — правая ось (°C)
+  if (hasUtci) {
+    traces.push({
+      type: 'scatter',
+      mode: 'lines+markers',
+      name: 'UTCI, °C',
+      legendgroup: 'utci',
+      x: xLabels,
+      y: series.map(s => (s.utci ?? null)),
+      yaxis: 'y2',
+      line:   { color: COLOR_UTCI, width: 3, shape: 'linear' },
+      marker: { color: COLOR_UTCI, size: 7 },
+      connectgaps: true,
+      hovertemplate: '%{y:.1f} °C<extra>UTCI</extra>',
+    });
+
+    // 5. Граница 0°C на правой оси 
+    traces.push({
+      type: 'scatter',
+      mode: 'lines',
+      name: '0°C',
+      legendgroup: 'utci',
+      showlegend: false,
+      x: [xLabels[0], xLabels[xLabels.length - 1]],
+      y: [0, 0],
+      yaxis: 'y2',
+      line: { color: 'rgba(220, 38, 38, 0.2)', width: 1.5, dash: 'dash' },
+      hoverinfo: 'skip',
+    });
+  }
+
   const thresholds = [40, 50, 60, 70, 80];
   const shapes = thresholds.map(v => ({
     type: 'line',
@@ -141,7 +193,7 @@ function drawChart(data, linearId) {
   const layout = {
     autosize: true,
     height: 560,
-    margin: { l: 50, r: 20, t: 18, b: 60 },
+    margin: { l: 50, r: hasUtci ? 58 : 20, t: 18, b: 60 },
     paper_bgcolor: 'rgba(0,0,0,0)',
     plot_bgcolor: 'rgba(0,0,0,0)',
     font: { family: '-apple-system, system-ui, sans-serif', color: '#334155' },
@@ -154,7 +206,7 @@ function drawChart(data, linearId) {
       zeroline: false,
     },
     yaxis: {
-      title: { text: 'Баллы', font: { size: 12, color: '#64748b' } },
+      title: { text: 'Баллы (TCI / HCI)', font: { size: 12, color: '#64748b' } },
       range: [0, 100],
       dtick: 20,
       hoverformat: '.1f',
@@ -168,9 +220,22 @@ function drawChart(data, linearId) {
       x: 0.5, xanchor: 'center',
       y: 1.06, yanchor: 'bottom',
       font: { size: 13 },
+      groupclick: 'togglegroup',
     },
     hovermode: 'x unified',
   };
+
+  if (hasUtci) {
+    layout.yaxis2 = {
+      title: { text: 'UTCI, °C', font: { size: 12, color: '#64748b' } },
+      overlaying: 'y',
+      side: 'right',
+      tickfont: { size: 11 },
+      hoverformat: '.1f',
+      showgrid: false,
+      zeroline: false,
+    };
+  }
 
   const el = document.getElementById(linearId);
   if (!el) return;

@@ -82,6 +82,10 @@ export const MapModule = {
             selectMo(moName, 'linear-hci');
             selectMoValues(moName, 'values-hci', stateByContainer[containerId].day);
           }
+          else if (containerId == 'map-utci') {
+            selectMo(moName, 'linear-utci');
+            selectMoValuesUtci(moName, 'values-utci', stateByContainer[containerId].day);
+          }
           else {
             selectMo(moName, 'linear-gfs');
             selectMoValues(moName, 'values-gfs', stateByContainer[containerId].day);  

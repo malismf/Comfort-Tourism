@@ -25,6 +25,9 @@
             <div id="module-forecast-hci" class="module" style="display: none;">
                 {% include 'forecast_hci.html' %}
             </div>
+            <div id="module-forecast-utci" class="module" style="display: none;">
+                {% include 'forecast_utci.html' %}
+            </div>
             <div id="module-reanalysis" class="module" style="display: none;">
                 {% include 'reanalysis.html' %}
             </div>
@@ -32,10 +35,12 @@
     </div>
     <script type="module" src="{{ url_for('static', filename='js/map_gfs.js') }}"></script>  
     <script type="module" src="{{ url_for('static', filename='js/values_gfs.js') }}"></script> 
+    <script type="module" src="{{ url_for('static', filename='js/values_utci.js') }}"></script> 
     <script type="module" src="{{ url_for('static', filename='js/run_meta.js') }}"></script>
     <script type="module" src="{{ url_for('static', filename='js/sidebar-menu.js') }}"></script>
     <script type="module" src="{{ url_for('static', filename='js/forecast.js') }}"></script>
     <script type="module" src="{{ url_for('static', filename='js/forecast_hci.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/forecast_utci.js') }}"></script>
     <script type="module" src="{{ url_for('static', filename='js/linear_gfs.js') }}"></script>
     <script src="{{ url_for('static', filename='js/reanalysis.js') }}"></script>
 </body>
