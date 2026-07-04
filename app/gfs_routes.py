@@ -318,7 +318,11 @@ def api_era5_tci_norm():
     {
       "mo_id": 1,
       "name": "Аларский",
-      "norm": {"1": 12.3, "2": 15.0, ..., "12": 8.4}   # номер месяца -> норма TCI
+      "norm": {
+        "1": {"tci": 12.3, "utci": 18.4},
+        "2": {"tci": 15.0, "utci": 20.1},
+        ...
+      }
     }
     """
     mo = request.args.get("mo", type=str)
@@ -331,7 +335,8 @@ def api_era5_tci_norm():
         SELECT b.id                                  AS mo_id,
                b.name                                AS name,
                EXTRACT(MONTH FROM e.month)::int      AS mnum,
-               SUM(e.tci * g.weight) / SUM(g.weight) AS tci_norm
+               SUM(e.tci * g.weight) / SUM(g.weight) AS tci_norm,
+               SUM(e.utci * g.weight) / SUM(g.weight) AS utci_norm
         FROM   era5_tci_monthly e
         JOIN   mo_grid_weight   g ON g.point_id = e.point_id
         JOIN   mo_boundary      b ON b.id       = g.mo_id
@@ -351,11 +356,21 @@ def api_era5_tci_norm():
  
         mo_id = rows[0][0]
         name = rows[0][1]
-        norm = {
-            str(int(r[2])): round(float(r[3]), 1)
-            for r in rows
-            if r[3] is not None
-        }
+        norm = {}
+        for r in rows:
+            month = str(int(r[2]))
+            tci_val = float(r[3]) if r[3] is not None else None
+            utci_val = float(r[4]) if r[4] is not None else None
+            if tci_val is None and utci_val is None:
+                continue
+
+            month_norm = {}
+            if tci_val is not None:
+                month_norm["tci"] = round(tci_val, 1)
+            if utci_val is not None:
+                month_norm["utci"] = round(utci_val, 1)
+
+            norm[month] = month_norm
  
         return jsonify({"mo_id": mo_id, "name": name, "norm": norm})
  

@@ -136,4 +136,4 @@ function utciLabel(utci) {
   if (utci > -13) return 'умеренный холод';
   if (utci > -27) return 'сильный холод';
   return 'экстремальный холод';
-}ы
+}
