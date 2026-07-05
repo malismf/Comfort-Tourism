@@ -10,6 +10,10 @@ let currentRecommendations = [];
 let currentRecType = 'comfort';
 let currentSeason = 'winter';
 
+let boundaryVisible = 'legendonly';
+let moBoundaryTrace;
+let lastHeatmapPoints = null;     
+
 const TCIcolors = [
   [0.0, '#ff0000'],   // <40   Очень плохо / Неблагоприятно
   [0.5, '#ff9900'],  // 40-49 Плохо / Нежелательно
@@ -203,7 +207,13 @@ async function updateMap() {
     if (currentIndex === 'recommend') return;
 
     const month = String(document.getElementById('month').value).padStart(2, '0');
-    const useHeatmap = document.getElementById('btn-region-heatmap')?.classList.contains('active');
+    let useHeatmap = document.getElementById('btn-region-heatmap')?.classList.contains('active');   
+
+    if (useHeatmap && currentIndex !== 'tci') {
+        document.getElementById('btn-region-heatmap').classList.remove('active');
+        useHeatmap = false;
+    }
+
     const endpoint = useHeatmap ? 'region_raster' : 'map_data';
     let requestUrl = `/api/${endpoint}?index=${currentIndex}&mode=${currentMode}&month=${month}`;
 
@@ -254,18 +264,20 @@ async function updateMap() {
 }
 
 function toggleRegionHeatmap() {
-    if (currentIndex === 'recommend' || currentIndex === 'tourism') return;
+    if (currentIndex !== 'tci') return;
     document.getElementById('btn-region-heatmap').classList.toggle('active');
     updateMap();
 }
 
-function drawRegionHeatmap(points) {
+async function drawRegionHeatmap(points) {
     const mapEl = document.getElementById('map');
 
     if (!points.length) {
         mapEl.innerHTML = '<div style="text-align:center;padding:50px;">❌ Нет данных для тепловой карты области</div>';
         return;
     }
+
+    lastHeatmapPoints = points;
 
     const isTci = currentIndex === 'tci';
     const lats = points.map(p => p.lat);
@@ -322,14 +334,73 @@ function drawRegionHeatmap(points) {
         name: isTci ? 'TCI' : 'UTCI'
     };
 
+    if (moBoundaryTrace === undefined) {
+        try {
+            const gj = await fetch('/api/geojson').then(r => r.json());
+            const bLat = [], bLon = [];
+            const pushRing = (ring) => {
+                for (const c of ring) { bLat.push(c[1]); bLon.push(c[0]); }
+                bLat.push(null); bLon.push(null);
+            };
+            for (const f of (gj.features || [])) {
+                const g = f.geometry;
+                if (!g) continue;
+                if (g.type === 'Polygon') {
+                    pushRing(g.coordinates[0]);
+                } else if (g.type === 'MultiPolygon') {
+                    for (const poly of g.coordinates) pushRing(poly[0]);
+                }
+            }
+            moBoundaryTrace = {
+                type: 'scattermapbox',
+                lat: bLat,
+                lon: bLon,
+                mode: 'lines',
+                line: { color: '#333', width: 1.2 },
+                hoverinfo: 'skip',
+                showlegend: true,
+                name: 'Границы МО'
+            };
+        } catch (e) {
+            console.error('Не удалось загрузить границы МО:', e);
+            moBoundaryTrace = null;
+        }
+    }
+
+    const traces = [cellTrace];
+    if (moBoundaryTrace) {
+        traces.push(Object.assign({}, moBoundaryTrace, { visible: boundaryVisible }));
+    }
+
     const layout = {
         mapbox: { style: 'carto-positron', zoom: 4.6, center: { lat: centerLat, lon: centerLon } },
         height: 600,
         margin: { l: 0, r: 0, t: 0, b: 0 },
-        showlegend: false
+        legend: {
+            x: 0.01,
+            y: 0.99,
+            xanchor: 'left',
+            yanchor: 'top',
+            bgcolor: 'rgba(255,255,255,0.85)',
+            bordercolor: '#ccc',
+            borderwidth: 1,
+            font: { size: 12 }
+        }
     };
 
-    Plotly.newPlot('map', [cellTrace], layout, { responsive: true });
+    Plotly.newPlot('map', traces, layout, { responsive: true }).then(() => {
+        if (traces.length > 1) {
+            const gd = document.getElementById('map');
+            gd.removeAllListeners('plotly_legendclick');
+            gd.on('plotly_legendclick', (ev) => {
+                if (ev && ev.curveNumber === 1) {
+                    boundaryVisible = (boundaryVisible === true) ? 'legendonly' : true;
+                    drawRegionHeatmap(lastHeatmapPoints);
+                    return false;   
+                }
+            });
+        }
+    });
 }
 
 
