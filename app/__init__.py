@@ -4,11 +4,11 @@ from flask import Flask
 def create_app():
     app = Flask(__name__)
 
-    DATA_PATH = r'tourism-climate\data\mo_climate_indexes_new.csv'
+    DATA_PATH = r'era5_data\mo_climate_indexes_new.csv'
     GEOJSON_PATH = r'MO_Irk_region_4326.geojson'
-    TCI_RASTER_PATH = r'tourism-climate\data\tci_final.nc'
-    UTCI_RASTER_PATH = r'tourism-climate\data\utci_clean_fixed.nc'
-    SIGHTS_PATH = r'tourism-climate\data\Irk_obl_sights.csv'
+    TCI_RASTER_PATH = r'era5_data\tci_final.nc'
+    UTCI_RASTER_PATH = r'era5_data\utci_clean_fixed.nc'
+    SIGHTS_PATH = r'era5_data\Irk_obl_sights.csv'
 
     from .routes import bp, init_data
     from .gfs_routes import gfs_bp
