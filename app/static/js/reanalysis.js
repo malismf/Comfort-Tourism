@@ -10,6 +10,16 @@ let currentRecommendations = [];
 let currentRecType = 'comfort';
 let currentSeason = 'winter';
 
+const TCIcolors = [
+  [0.0, '#ff0000'],   // <40   Очень плохо / Неблагоприятно
+  [0.5, '#ff9900'],  // 40-49 Плохо / Нежелательно
+  [0.6, '#ffcc00'],  // 50-59 Удовлетворительно / Приемлемо
+  [0.7, '#ffff00'],  // 60-69 Хорошо
+  [0.8, '#44aa44'],  // 70-79 Очень хорошо
+  [1.0, '#006837'],  // ≥80   Отлично
+];
+
+
 // Цвета маркеров для разных типов туризма
 const categoryColors = {
     'Природный': '#2ecc71',
@@ -92,6 +102,12 @@ function setIndex(idx) {
         recommendationsPanel.style.display = 'none';
         mapTitle.innerHTML = '🗺️ Карта климатического индекса';
         updateMap();
+    }
+
+    if (idx != 'tci') {
+        document.getElementById('btn-region-heatmap').style.display = 'none';
+    } else {
+        document.getElementById('btn-region-heatmap').style.display = 'inline-block';
     }
 }
 
@@ -187,7 +203,9 @@ async function updateMap() {
     if (currentIndex === 'recommend') return;
 
     const month = String(document.getElementById('month').value).padStart(2, '0');
-    let requestUrl = `/api/map_data?index=${currentIndex}&mode=${currentMode}&month=${month}`;
+    const useHeatmap = document.getElementById('btn-region-heatmap')?.classList.contains('active');
+    const endpoint = useHeatmap ? 'region_raster' : 'map_data';
+    let requestUrl = `/api/${endpoint}?index=${currentIndex}&mode=${currentMode}&month=${month}`;
 
     if (currentMode === 'actual') {
         const year = document.getElementById('year').value;
@@ -205,6 +223,14 @@ async function updateMap() {
     try {
         const response = await fetch(requestUrl);
         const data = await response.json();
+
+        // Режим тепловой карты всей области 
+        if (useHeatmap) {
+            drawRegionHeatmap(Array.isArray(data) ? data : []);
+            updateLegend();
+            return;
+        }
+
         currentMapData = data;
         originalData = data;
 
@@ -226,6 +252,86 @@ async function updateMap() {
         document.getElementById('map').innerHTML = '<div style="text-align:center;padding:50px;">❌ Ошибка загрузки карты</div>';
     }
 }
+
+function toggleRegionHeatmap() {
+    if (currentIndex === 'recommend' || currentIndex === 'tourism') return;
+    document.getElementById('btn-region-heatmap').classList.toggle('active');
+    updateMap();
+}
+
+function drawRegionHeatmap(points) {
+    const mapEl = document.getElementById('map');
+
+    if (!points.length) {
+        mapEl.innerHTML = '<div style="text-align:center;padding:50px;">❌ Нет данных для тепловой карты области</div>';
+        return;
+    }
+
+    const isTci = currentIndex === 'tci';
+    const lats = points.map(p => p.lat);
+    const lons = points.map(p => p.lon);
+    const values = isTci ? points.map(p => p.tci) : points.map(p => p.utci);
+
+    const colorscale = isTci ? TCIcolors : 'RdYlBu_r';
+    const zmin = isTci ? 0 : -50;
+    const zmax = isTci ? 100 : 50;
+
+    const minStep = (arr) => {
+        const u = [...new Set(arr)].sort((a, b) => a - b);
+        let m = Infinity;
+        for (let i = 1; i < u.length; i++) {
+            const d = u[i] - u[i - 1];
+            if (d > 1e-6 && d < m) m = d;
+        }
+        return isFinite(m) ? m : 0.25;
+    };
+    const dLat = minStep(lats);
+    const dLon = minStep(lons);
+
+    const features = points.map((p, idx) => ({
+        type: 'Feature',
+        id: idx,
+        geometry: {
+            type: 'Polygon',
+            coordinates: [[
+                [p.lon - dLon / 2, p.lat - dLat / 2],
+                [p.lon + dLon / 2, p.lat - dLat / 2],
+                [p.lon + dLon / 2, p.lat + dLat / 2],
+                [p.lon - dLon / 2, p.lat + dLat / 2],
+                [p.lon - dLon / 2, p.lat - dLat / 2],
+            ]]
+        }
+    }));
+
+    const centerLat = lats.reduce((a, b) => a + b, 0) / lats.length;
+    const centerLon = lons.reduce((a, b) => a + b, 0) / lons.length;
+
+    const cellTrace = {
+        type: 'choroplethmapbox',
+        geojson: { type: 'FeatureCollection', features },
+        featureidkey: 'id',
+        locations: points.map((_, idx) => idx),
+        z: values,
+        colorscale: colorscale,
+        zmin: zmin,
+        zmax: zmax,
+        marker: { line: { width: 0 }, opacity: 0.8 },
+        colorbar: { title: isTci ? 'TCI' : 'UTCI (°C)' },
+        text: values.map(v => isTci ? `TCI: ${v.toFixed(1)}` : `UTCI: ${v.toFixed(1)}°C`),
+        hoverinfo: 'text',
+        name: isTci ? 'TCI' : 'UTCI'
+    };
+
+    const layout = {
+        mapbox: { style: 'carto-positron', zoom: 4.6, center: { lat: centerLat, lon: centerLon } },
+        height: 600,
+        margin: { l: 0, r: 0, t: 0, b: 0 },
+        showlegend: false
+    };
+
+    Plotly.newPlot('map', [cellTrace], layout, { responsive: true });
+}
+
 
 function updateLegend() {
     const legendDiv = document.getElementById('legend');

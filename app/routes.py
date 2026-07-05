@@ -73,6 +73,27 @@ def get_years():
     return jsonify(climate_data.get_available_years())
 
 
+@bp.route('/api/region_raster')
+def region_raster():
+    index_type = request.args.get('index', 'tci')
+    mode       = request.args.get('mode', 'actual')
+    month      = request.args.get('month', '').strip()
+    date       = request.args.get('date', '').strip()
+    years_back = request.args.get('years_back', '5')
+
+    if climate_data is None:
+        return jsonify([])
+
+    if mode == 'actual':
+        year = date.split('-')[0] if date else None
+        points = climate_data.get_all_raster_points_agg(index_type, month=month, year=year)
+    elif mode == 'period':
+        points = climate_data.get_all_raster_points_agg(index_type, month=month, years_back=int(years_back))
+    else:  # avg
+        points = climate_data.get_all_raster_points_agg(index_type, month=month)
+
+    return jsonify(points)
+
 @bp.route('/api/district_raster')
 def district_raster():
     mo = request.args.get('mo', '').strip()

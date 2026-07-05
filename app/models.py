@@ -386,3 +386,104 @@ class ClimateData:
         avg_row = period_rows.mean(numeric_only=True)
         avg_row['time'] = f"period-{years_back}-{month}"
         return avg_row
+    
+
+    def _get_region_prepared(self):
+        """Подготовленный полигон всей области (объединение всех МО) для быстрого contains."""
+        if not hasattr(self, '_region_prepared'):
+            try:
+                from shapely.ops import unary_union
+                from shapely.prepared import prep
+                geoms = [shape(f['geometry']) for f in self.geojson['features']]
+                self._region_prepared = prep(unary_union(geoms))
+            except Exception as e:
+                print(f"Ошибка построения полигона области: {e}")
+                self._region_prepared = None
+        return self._region_prepared
+
+    def _region_mask(self, data_2d):
+        """Булева маска [lat, lon]: узлы сетки, попавшие внутрь области. Кэшируется по сигнатуре сетки."""
+        lats = data_2d.latitude.values
+        lons = data_2d.longitude.values
+        sig = (len(lats), len(lons), round(float(lats[0]), 4), round(float(lons[0]), 4))
+        if not hasattr(self, '_region_mask_cache'):
+            self._region_mask_cache = {}
+        if sig in self._region_mask_cache:
+            return self._region_mask_cache[sig]
+
+        region = self._get_region_prepared()
+        mask = np.zeros((len(lats), len(lons)), dtype=bool)
+        if region is None:
+            mask[:] = True
+        else:
+            for i, lat in enumerate(lats):
+                for j, lon in enumerate(lons):
+                    if region.contains(Point(float(lon), float(lat))):
+                        mask[i, j] = True
+        self._region_mask_cache[sig] = mask
+        return mask
+
+    def get_all_raster_points_agg(self, index_type='tci', month=None, year=None, years_back=None):
+        """
+        Средние по узлам сетки ВСЕЙ области (объединение всех МО) за выбранный месяц.
+          - year задан       -> конкретный YYYY-<month>  (режим 'actual');
+          - years_back задан  -> последние N лет, выбранный месяц (режим 'period');
+          - иначе             -> все годы, выбранный месяц (режим 'avg').
+        Возвращает [{lat, lon, tci|utci}, ...].
+        """
+        if index_type == 'tci':
+            raster_ds, value_name = self.tci_raster, 'TCI'
+        else:
+            raster_ds, value_name = self.utci_raster, 'UTCI'
+        if raster_ds is None:
+            return []
+
+        try:
+            da = raster_ds[value_name]
+            times = raster_ds.time.values
+            current_year = 2024
+
+            sel = []
+            for i, t in enumerate(times):
+                ts = str(t)
+                ty = int(ts[:4])
+                tm = ts[5:7]
+                if month and tm != month:
+                    continue
+                if year is not None and ty != int(year):
+                    continue
+                if years_back is not None and not (current_year - int(years_back) + 1 <= ty <= current_year):
+                    continue
+                sel.append(i)
+
+            if not sel:
+                return []
+
+            mask = self._region_mask(da.isel(time=sel[0]))
+            lats = da.latitude.values
+            lons = da.longitude.values
+
+            acc_sum = np.zeros((len(lats), len(lons)), dtype=float)
+            acc_cnt = np.zeros((len(lats), len(lons)), dtype=float)
+            for i in sel:
+                arr = da.isel(time=i).values
+                valid = mask & ~np.isnan(arr)
+                acc_sum[valid] += arr[valid]
+                acc_cnt[valid] += 1.0
+
+            points = []
+            for i in range(len(lats)):
+                for j in range(len(lons)):
+                    if acc_cnt[i, j] > 0:
+                        avg = float(acc_sum[i, j] / acc_cnt[i, j])
+                        points.append({
+                            'lat': float(lats[i]),
+                            'lon': float(lons[j]),
+                            'tci': avg if index_type == 'tci' else None,
+                            'utci': None if index_type == 'tci' else avg,
+                        })
+            return points
+
+        except Exception as e:
+            print(f"Ошибка агрегации точек растра (регион): {e}")
+            return []

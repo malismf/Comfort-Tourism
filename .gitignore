@@ -16,3 +16,5 @@ tourism-climate/data/utci_clean_fixed.nc
 
 district_cells_cache.pkl
 *.pkl
+
+/era5_data
