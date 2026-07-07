@@ -133,7 +133,7 @@ function drawChart(data, linearId) {
       x: xLabels,
       y: yNormUtci,
       yaxis: 'y2',
-      line: { color: 'rgba(234, 88, 12, 0.45)', width: 2, shape: 'hv', dash: 'dashdot' },
+      line: { color: 'rgba(234, 88, 12, 0.45)', width: 2, shape: 'hv', dash: 'dash' },
       hovertemplate: '%{y:.1f} °C<extra>Норма UTCI</extra>',
       connectgaps: false,
     });
