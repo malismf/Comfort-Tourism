@@ -56,9 +56,8 @@ py -3 -m venv venv
 
 ### База данных для прогноза GFS
 
-Прогноз работает через общую базу PostgreSQL с расширением PostGIS. Парсер
-загружает GRIB2 из NOAA NOMADS, рассчитывает суточные индексы TCI, HCI и UTCI
-и записывает результаты в базу. [Репозиторий malismf/gfs_parser](https://github.com/malismf/gfs_parser)
+Прогноз работает через общую с парсером базу PostgreSQL с расширением PostGIS. Парсер загружает GRIB2 из NOAA NOMADS, рассчитывает суточные индексы TCI, HCI и UTCI
+и записывает результаты в базу. [Репозиторий парсера malismf/gfs_parser](https://github.com/malismf/gfs_parser)
 
 Comfort-Tourism читает значения по муниципальным образованиям из SQL-представлений
 `tci_mo_daily`, `hci_mo_daily` и `utci_mo_daily` и показывает их на картах и графиках.
@@ -82,7 +81,7 @@ Comfort-Tourism читает значения по муниципальным о
 
 Откройте [http://localhost:5000](http://localhost:5000). Для загрузки Plotly
 в браузере нужен доступ к `cdn.plot.ly`. При запуске с файлами ERA5 можно
-открыть вкладку **«Реанализ (ERA5)»**. Вкладки прогноза получают данные из PostgreSQL.
+открыть вкладку **«Реанализ (ERA5)»**. Вкладки прогноза GFS получают данные из PostgreSQL.
 
 ## Структура проекта
 
